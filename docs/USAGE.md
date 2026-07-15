@@ -40,6 +40,83 @@ Run with a visible browser for debugging:
 uv run gmaps-scraper URL --kind place --headed
 ```
 
+## CLI Reference
+
+`--help` is the source of truth; this table is kept in sync manually with
+`src/gmaps_scraper/cli.py`.
+
+```bash
+uv run gmaps-scraper --help
+```
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `urls` (positional) | — | Google Maps list or place URL(s). |
+| `--kind {list,place}` | `list` | Scrape a saved list or an individual place page. |
+| `--output PATH` | stdout | Write JSON output to this file instead of stdout. |
+| `--download-photo PATH` | — | Place scraping: download the representative photo to this path. |
+| `--download-main-photo PATH` | — | Place scraping: download the main place photo to this path. |
+| `--show-browser-window`, `--headed` | off | Show the browser window while scraping for debugging. |
+| `--fetch-mode {auto,curl,browser}` | `auto` | `auto` tries `curl_cffi` then falls back to the browser; `curl` and `browser` force one path. |
+| `--timeout-ms INT` | `30000` | Overall fetch timeout in milliseconds. |
+| `--settle-ms INT` | `3000` | Extra browser-only wait time after the page loads. |
+| `--session-dir PATH` | — | Reuse a persistent browser profile stored in this directory. |
+| `--disable-random-window-size` | off | Use CloakBrowser's default viewport instead of a weighted random desktop size. |
+| `--human-mouse` | off | Enable CloakBrowser humanized mouse, keyboard, and scroll behavior (adds latency). |
+| `--proxy URL` | `$GMAPS_SCRAPER_PROXY` | Proxy passed to `curl_cffi` and the browser. Prefer the env var for authenticated proxies so credentials don't appear in shell history or process listings. |
+| `--http-cookie-jar PATH` | — | Persist `curl_cffi` cookies in this Netscape-format cookie jar file. |
+| `--debug-output-dir PATH` | — | Directory for raw runtime artifacts, ranked candidate payloads, and per-place debug dumps. |
+| `--screenshot-output-dir PATH` | — | Place scraping: write overview/reviews screenshots to this directory. |
+| `--dump-debug-output` | off | Write debug artifacts to a default hidden directory (`.gmaps-debug`) in the current working directory. |
+| `--input PATH` | — | Place scraping: read additional URLs from a newline-delimited file, or `-` for stdin. |
+| `--max-concurrency INT` | `1` | Batch place scraping: number of concurrent workers. |
+| `--max-retries INT` | `1` | Batch place scraping: per-place retries after failures or retryable quality flags. |
+| `--retry-backoff-ms INT` | `2000` | Batch place scraping: linear retry backoff in milliseconds. |
+| `--stagger-ms INT` | `0` | Batch place scraping: delay starts between URLs/workers. |
+| `--skip-reviews` | off | Place scraping: skip opening the Reviews tab. |
+| `--skip-about` | off | Place scraping: skip opening the About tab. |
+| `--llm-repair` | off | Enable optional OpenAI-compatible LLM repair (reads `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `LLM_MODEL`). |
+| `--llm-policy {never,on_quality_failure,always}` | `on_quality_failure` | When to call the optional LLM repair callback. |
+| `--llm-task {dom_repair,display_translation}` | both | Restrict LLM work; repeat the flag to enable multiple tasks. |
+| `--llm-env-file PATH` | `.env` | Env file to read for optional LLM repair settings. |
+| `--llm-cache-dir PATH` | — | Cache optional LLM place repairs (and learned translation memory) in this directory. |
+
+### Proxy, timeouts, and cookies
+
+- `--proxy` (or the `GMAPS_SCRAPER_PROXY` environment variable) is forwarded to
+  both the `curl_cffi` HTTP path and the browser path. Prefer the environment
+  variable over `--proxy` for authenticated proxy URLs so credentials aren't
+  visible in shell history or `ps` output.
+- `--timeout-ms` bounds the overall fetch; `--settle-ms` is browser-only extra
+  wait time after the page reports loaded, useful when Google Maps renders
+  content lazily.
+- `--http-cookie-jar` persists `curl_cffi` cookies between runs in
+  Netscape-format. `--session-dir` does the equivalent for the browser path by
+  reusing a persistent profile directory. In batch mode, parallel workers each
+  get their own profile subdirectory under `--session-dir` and their own
+  cookie jar path, so use `--max-concurrency 1` when you need a single
+  long-lived browser identity.
+
+### LLM setup
+
+LLM repair is opt-in and only runs after deterministic DOM/preview extraction.
+Enable it with `--llm-repair`, and control when it fires with `--llm-policy`
+(`never`, `on_quality_failure` — the default — or `always`). Use repeated
+`--llm-task` flags to restrict work to `dom_repair`, `display_translation`, or
+both (the default).
+
+Configuration is read in this order: checked-in app defaults, worktree-local
+`llm.local.json`, then environment variables. `--llm-env-file` (default `.env`)
+points at the env file used for `OPENAI_API_KEY`, `OPENAI_BASE_URL`,
+`LLM_MODEL`, `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MAX_TOKENS`,
+`LLM_TEMPERATURE`, `LLM_REASONING_EFFORT`, and `LLM_OMIT_TEMPERATURE`.
+
+Pass `--llm-cache-dir` to cache repairs so unchanged evidence doesn't call the
+model again; this also stores learned translation-memory entries for reuse
+across runs. See [Optional LLM Repair](#optional-llm-repair) below for
+examples and [LLM Cache And Translation Memory](#llm-cache-and-translation-memory)
+for cache/promotion details.
+
 ## Fetch Modes
 
 ```bash
